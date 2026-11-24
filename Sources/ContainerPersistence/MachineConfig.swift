@@ -25,7 +25,7 @@ import SystemPackage
 /// "use the container runtime default."
 public struct MachineConfig: Codable, Sendable {
     public static let `default`: MachineConfig = try! .init(
-        cpus: nil, memory: nil, homeMount: nil, virtualization: nil, kernelPath: nil)
+        cpus: nil, memory: nil, homeMount: nil, virtualization: nil, kernelPath: nil, runtimeHandler: nil, initImage: nil)
 
     public static var defaultCPUs: Int {
         max(ProcessInfo.processInfo.processorCount / 2, 4)
@@ -56,6 +56,10 @@ public struct MachineConfig: Codable, Sendable {
     public let virtualization: Bool
     /// Optional path to a custom kernel binary. nil falls back to the system default.
     public let kernelPath: FilePath?
+    /// Optional runtime plugin the machine's container runs under. nil falls back to the default runtime.
+    public let runtimeHandler: String?
+    /// Optional init image reference to boot the machine's VM with. nil falls back to the system default.
+    public let initImage: String?
 
     private enum CodingKeys: String, CodingKey {
         case cpus
@@ -63,6 +67,8 @@ public struct MachineConfig: Codable, Sendable {
         case homeMount
         case virtualization
         case kernelPath
+        case runtimeHandler
+        case initImage
     }
 
     /// Settable keys and their descriptions, for CLI help text generation.
@@ -72,6 +78,8 @@ public struct MachineConfig: Codable, Sendable {
         ("home-mount", "<string>", "User home directory mount option (ro, rw, none). Default: rw"),
         ("virtualization", "<bool>", "Enable nested virtualization (true|false). Requires Apple Silicon M3+ and macOS 15+ and kernel with CONFIG_KVM=y."),
         ("kernel", "<path>", "Path to a custom kernel binary. Empty value resets to the system default."),
+        ("runtime", "<name>", "Runtime plugin to run the machine's container with. Empty value resets to the default runtime."),
+        ("init-image", "<reference>", "Init image to boot the VM with. Empty value resets to the system default."),
     ]
 
     public init(
@@ -79,13 +87,17 @@ public struct MachineConfig: Codable, Sendable {
         memory: MemorySize?,
         homeMount: HomeMountOption?,
         virtualization: Bool?,
-        kernelPath: FilePath?
+        kernelPath: FilePath?,
+        runtimeHandler: String? = nil,
+        initImage: String? = nil
     ) throws {
         self.cpus = cpus ?? Self.defaultCPUs
         self.memory = memory ?? Self.defaultMemory
         self.homeMount = homeMount ?? Self.defaultHomeMount
         self.virtualization = virtualization ?? false
         self.kernelPath = kernelPath
+        self.runtimeHandler = runtimeHandler
+        self.initImage = initImage
 
         try self.validate()
     }
@@ -102,12 +114,19 @@ public struct MachineConfig: Codable, Sendable {
         // and lift to FilePath in memory.
         let kernelPath = try container.decodeIfPresent(String.self, forKey: .kernelPath).map { FilePath($0) }
 
+        // DEPRECATED 1.3.0 - `decodeIfPresent` keeps boot configs persisted before
+        // `runtimeHandler` and `initImage` existed loading; both default to nil.
+        let runtimeHandler = try container.decodeIfPresent(String.self, forKey: .runtimeHandler)
+        let initImage = try container.decodeIfPresent(String.self, forKey: .initImage)
+
         try self.init(
             cpus: cpus,
             memory: memory,
             homeMount: homeMount,
             virtualization: virtualization,
-            kernelPath: kernelPath)
+            kernelPath: kernelPath,
+            runtimeHandler: runtimeHandler,
+            initImage: initImage)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -117,6 +136,8 @@ public struct MachineConfig: Codable, Sendable {
         try container.encode(homeMount, forKey: .homeMount)
         try container.encode(virtualization, forKey: .virtualization)
         try container.encodeIfPresent(kernelPath?.string, forKey: .kernelPath)
+        try container.encodeIfPresent(runtimeHandler, forKey: .runtimeHandler)
+        try container.encodeIfPresent(initImage, forKey: .initImage)
     }
 
     private func validate() throws {
@@ -169,12 +190,18 @@ extension MachineConfig {
             kernelPath = self.kernelPath
         }
 
+        // Empty string explicitly clears these overrides; absent keys leave them unchanged.
+        let runtimeHandler = kwargs["runtime"].map { $0.isEmpty ? nil : $0 } ?? self.runtimeHandler
+        let initImage = kwargs["init-image"].map { $0.isEmpty ? nil : $0 } ?? self.initImage
+
         return try .init(
             cpus: cpus ?? self.cpus,
             memory: memory ?? self.memory,
             homeMount: homeMount ?? self.homeMount,
             virtualization: virtualization ?? self.virtualization,
-            kernelPath: kernelPath
+            kernelPath: kernelPath,
+            runtimeHandler: runtimeHandler,
+            initImage: initImage
         )
     }
 

@@ -368,6 +368,9 @@ public actor MachinesService {
             config.resources.cpus = bootConfig.cpus
             config.resources.cpuOverhead = 0
             config.resources.memoryInBytes = bootConfig.memory.toUInt64(unit: .bytes)
+            if let runtimeHandler = bootConfig.runtimeHandler {
+                config.runtimeHandler = runtimeHandler
+            }
 
             let kernel: Kernel
             if let kernelPath = bootConfig.kernelPath {
@@ -385,7 +388,8 @@ public actor MachinesService {
                 try await self.client.create(
                     configuration: config,
                     options: ContainerCreateOptions(autoRemove: true, rootFsOverride: rootfs),
-                    kernel: kernel
+                    kernel: kernel,
+                    initImage: bootConfig.initImage
                 )
 
                 let process = try await self.client.bootstrap(

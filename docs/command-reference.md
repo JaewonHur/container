@@ -1263,6 +1263,8 @@ container machine set [--name <name>] [--debug] <setting> ...
 *   `home-mount=<string>`: User home directory mount option (ro, rw, none). Default: rw
 *   `virtualization=<bool>`: Enable nested virtualization (`true`|`false`). Requires Apple Silicon M3+ and macOS 15+ and kernel with CONFIG_KVM=y.
 *   `kernel=<path>`: Path to a custom kernel binary. An empty value (`kernel=`) clears the override and falls back to the system default.
+*   `runtime=<name>`: Runtime plugin to run the machine's container with. An empty value (`runtime=`) clears the override and falls back to the default runtime.
+*   `init-image=<reference>`: Init image to boot the machine's VM with. An empty value (`init-image=`) clears the override and falls back to the system default.
 
 **Options**
 

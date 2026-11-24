@@ -56,6 +56,29 @@ struct MachineConfigTests {
         #expect(cleared.kernelPath == nil)
     }
 
+    @Test func withSetsRuntimeAndInitImage() throws {
+        let updated = try MachineConfig.default.with([
+            "runtime": "doti-runtime-service",
+            "init-image": "registry.example/vminit:nfsd",
+        ])
+        #expect(updated.runtimeHandler == "doti-runtime-service")
+        #expect(updated.initImage == "registry.example/vminit:nfsd")
+    }
+
+    @Test func withEmptyRuntimeAndInitImageClearThem() throws {
+        let custom = try MachineConfig.default.with(["runtime": "doti-runtime-service", "init-image": "vminit:nfsd"])
+        let cleared = try custom.with(["runtime": "", "init-image": ""])
+        #expect(cleared.runtimeHandler == nil)
+        #expect(cleared.initImage == nil)
+    }
+
+    @Test func withLeavesRuntimeAndInitImageWhenAbsent() throws {
+        let custom = try MachineConfig.default.with(["runtime": "doti-runtime-service", "init-image": "vminit:nfsd"])
+        let updated = try custom.with(["cpus": "6"])
+        #expect(updated.runtimeHandler == "doti-runtime-service")
+        #expect(updated.initImage == "vminit:nfsd")
+    }
+
     @Test func withPreservesUnchangedFields() throws {
         let updated = try MachineConfig.default.with([
             "virtualization": "true",
@@ -74,22 +97,30 @@ struct MachineConfigTests {
         #expect(decoded.cpus == 4)
         #expect(decoded.virtualization == false)
         #expect(decoded.kernelPath == nil)
+        #expect(decoded.runtimeHandler == nil)
+        #expect(decoded.initImage == nil)
     }
 
     @Test func roundTripJSON() throws {
         let config = try MachineConfig.default.with([
             "virtualization": "true",
             "kernel": "/some/vmlinux",
+            "runtime": "doti-runtime-service",
+            "init-image": "vminit:nfsd",
         ])
         let data = try JSONEncoder().encode(config)
         let decoded = try JSONDecoder().decode(MachineConfig.self, from: data)
         #expect(decoded.virtualization == true)
         #expect(decoded.kernelPath == FilePath("/some/vmlinux"))
+        #expect(decoded.runtimeHandler == "doti-runtime-service")
+        #expect(decoded.initImage == "vminit:nfsd")
     }
 
     @Test func settableKeysIncludeNewFields() {
         let keys = MachineConfig.settableKeys.map(\.key)
         #expect(keys.contains("virtualization"))
         #expect(keys.contains("kernel"))
+        #expect(keys.contains("runtime"))
+        #expect(keys.contains("init-image"))
     }
 }
